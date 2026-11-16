@@ -68,6 +68,44 @@ bridge 維持一個被 supervisor 看顧的常駐程式,提供數個 iroh ALPN:
 
 ## 疑難排解
 
+### Hermes v0.23：macOS launchd 常駐
+
+獨立 dashboard 仍提供 `/api/ws` JSON-RPC、`/api/skills` 與
+`/api/plugins/kanban/{board,boards}`；它連接既有 gateway，無須重啟或修改 gateway。
+用 `hermes dashboard --host 127.0.0.1 --port 9119 --no-open --skip-build`
+啟動（先確認已有 web dist）。固定 loopback port 的服務改用：
+
+```sh
+perl -e 'alarm shift; exec @ARGV' 1200 cargo build --release --locked
+perl -e 'alarm shift; exec @ARGV' 30 python3 scripts/test_launchd.py
+# 交由 launchd 執行，不再 fork 舊 supervisor：
+bash scripts/run-bridge.sh --launchd 127.0.0.1:9119
+```
+
+`--launchd` 在 dashboard 就緒後直接 exec bridge，退出狀態交給 launchd。
+它不掃描其他程序、不 pkill、不清空既有 log、不建立背景 supervisor。
+兩個 user agent 的 plist 放 `~/Library/LaunchAgents/`，設
+`RunAtLoad=true`、`KeepAlive=true`、`ThrottleInterval=15`。
+dashboard 的 ProgramArguments 是上面的 Hermes launcher 與參數；bridge 的是
+`/bin/bash <repo>/scripts/run-bridge.sh --launchd 127.0.0.1:9119`。
+設定絕對 WorkingDirectory、HOME、HERMES_HOME、PATH 及獨立 stdout/stderr log。
+先以 `launchctl bootstrap gui/$(id -u) <plist>` 載入 dashboard，再載入 bridge。
+user agent 在使用者登入後自動起；不保證尚未登入時提供服務。
+
+**Token 協調：** dashboard 自行產生 session token；bridge 在每次手機握手時
+透過 loopback index HTML 取得現行 token。foreground 模式會移除繼承的
+`HERMES_SESSION_TOKEN`、`HERMES_DASHBOARD_SESSION_TOKEN`，不把 token 放在
+plist、命令列或 supervisor 環境。dashboard 重啟後手機須重新握手取得新 token；
+不要為了維護隨意手動重啟 dashboard。既有已配對名單與 bridge 身分不變。
+
+停止／回滾（以下只操作這兩個服務，保留配對狀態）：
+
+```sh
+perl -e 'alarm shift; exec @ARGV' 20 launchctl bootout gui/$(id -u)/ai.muninn.bridge
+perl -e 'alarm shift; exec @ARGV' 20 launchctl bootout gui/$(id -u)/ai.muninn.dashboard
+perl -e 'alarm shift; exec @ARGV' 20 rm ~/Library/LaunchAgents/ai.muninn.bridge.plist ~/Library/LaunchAgents/ai.muninn.dashboard.plist
+```
+
 - **一直卡在 `relay`(打不到 `DIRECT`)** —— 打洞需要兩端都有可路由位址,行動網路上通常指 IPv6;對稱/嚴格 NAT 或純 IPv4 路徑會退回 relay(能通,但較慢較容易掉)。這是網路特性,不是 bug。
 - **重啟 dashboard 後 bridge「掛了」** —— supervisor(`scripts/run-bridge.sh`)負責保活;若被一起殺掉,重新拉起:
   ```bash

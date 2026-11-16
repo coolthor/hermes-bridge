@@ -82,6 +82,28 @@ case "${1:-}" in
     exit 0 ;;
 esac
 
+# launchd owns the process lifetime in this mode. Do not fork the legacy
+# supervisor, kill another bridge, truncate its logs, or inherit a stale token.
+# The bridge scrapes the live dashboard on every phone handshake instead.
+if [ "${1:-}" = "--launchd" ]; then
+  TARGET="${2:-127.0.0.1:9119}"
+  if [[ ! "$TARGET" =~ ^127\.0\.0\.1:[0-9]+$ ]]; then
+    echo "--launchd requires a loopback target: 127.0.0.1:<port>" >&2
+    exit 1
+  fi
+  [ -x "$BIN" ] || { echo "Build the release binary before loading launchd." >&2; exit 1; }
+  # Exit on timeout so launchd can retry; do not build or start a dashboard here.
+  for ((attempt=0; attempt<20; attempt++)); do
+    if curl --fail --silent --max-time 2 "http://$TARGET/api/status" >/dev/null; then
+      exec env -u HERMES_SESSION_TOKEN -u HERMES_DASHBOARD_SESSION_TOKEN \
+        HERMES_DASHBOARD="$TARGET" "$BIN"
+    fi
+    sleep 1
+  done
+  echo "Dashboard not ready at $TARGET; launchd will retry." >&2
+  exit 1
+fi
+
 LOG="$BRIDGE_DIR/bridge.log"; : > "$LOG"; chmod 600 "$LOG" 2>/dev/null
 QR_PNG="$BRIDGE_DIR/qr.png"
 
