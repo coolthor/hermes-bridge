@@ -125,6 +125,11 @@ const PAIRING_WINDOW: Duration = Duration::from_secs(300);
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--version")) {
+        println!("hermes-bridge {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     // Singleton guard — acquire BEFORE binding the iroh endpoint so a second
     // bridge never registers the same NodeId on the relay. The flock is held for
     // the whole run and auto-released by the kernel on exit/crash.

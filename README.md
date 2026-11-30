@@ -50,11 +50,15 @@ git clone https://github.com/coolthor/hermes-bridge ~/hermes-bridge
 bash ~/hermes-bridge/install.sh
 ```
 
+若要交由 launchd 啟動，先用 `install.sh --install-only` 安裝執行檔與 skill。可用 `target/release/hermes-bridge --version` 查版本。
+
 ## 日常使用
 
 - **再顯示一次 QR:** 跟你的 Hermes 說 **「連接手機」**(或 "connect my phone"),`connect-phone` skill 就會重新顯示。
 - **重連:** 配對過一次後,手機的 NodeId 會被記住——重開 app 自動重連,免再掃。
 - **核准新裝置:** 第一次的裝置會顯示一組碼,用 `run-bridge.sh approve <code>` 確認(bridge 絕不自動信任掃描者)。
+
+若已交由 launchd 管理，請使用該服務產生的 QR。配對視窗過期後，由服務管理者重開配對視窗。
 
 ## 運作原理
 

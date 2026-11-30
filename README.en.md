@@ -50,11 +50,15 @@ git clone https://github.com/coolthor/hermes-bridge ~/hermes-bridge
 bash ~/hermes-bridge/install.sh
 ```
 
+For launchd, use `install.sh --install-only` to install the binary and skill. Check the binary version with `target/release/hermes-bridge --version`.
+
 ## Everyday use
 
 - **Show the QR again:** tell your Hermes **"connect my phone"** (or 「連接手機」) and the `connect-phone` skill re-displays it.
 - **Reconnect:** once paired, your phone's NodeId is remembered — reopening the app reconnects with no re-scan.
 - **Approve a new device:** a first-time device shows a code; confirm it with `run-bridge.sh approve <code>` (the bridge never auto-trusts a scanner).
+
+If launchd manages the bridge, use the QR produced by that service. Ask its operator to reopen the pairing window after it expires.
 
 ## How it works
 

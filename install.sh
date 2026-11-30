@@ -10,6 +10,12 @@
 #   bash ~/hermes-bridge/install.sh
 set -uo pipefail
 
+case "${1:-}" in
+  "") INSTALL_ONLY=0 ;;
+  --install-only) INSTALL_ONLY=1 ;;
+  *) echo "usage: install.sh [--install-only]" >&2; exit 2 ;;
+esac
+
 # An agent's shell is often non-login with a minimal PATH that omits Homebrew /
 # rustup. Make an already-installed cargo findable before we decide we need one.
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -40,6 +46,15 @@ download_prebuilt() {
   local slug; slug="$(repo_slug)"
   [ "$asset" = "hermes-bridge-unknown-unknown" ] && return 1
   mkdir -p "$(dirname "$BIN")"
+  if [ -n "${HERMES_BRIDGE_ASSET_BASE_URL:-}" ]; then
+    echo "→ fetching prebuilt $asset from configured asset source"
+    if curl -fsSL "${HERMES_BRIDGE_ASSET_BASE_URL%/}/$asset" -o "$BIN" && [ -s "$BIN" ]; then
+      chmod +x "$BIN"
+      return $?
+    fi
+    rm -f "$BIN"
+    return 1
+  fi
   echo "→ fetching prebuilt $asset from $slug..."
   # gh works for private + public repos; plain curl is the no-gh public path.
   if command -v gh >/dev/null 2>&1 \
@@ -56,6 +71,9 @@ download_prebuilt() {
 if [ ! -x "$BIN" ]; then
   if download_prebuilt; then
     echo "✓ installed prebuilt binary (no build needed)"
+  elif [ -n "${HERMES_BRIDGE_ASSET_BASE_URL:-}" ]; then
+    echo "✗ No prebuilt binary at the configured asset source." >&2
+    exit 1
   elif command -v cargo >/dev/null 2>&1; then
     echo "→ no prebuilt for this platform — building from source (first build takes a few minutes)..."
     ( cd "$ROOT" && cargo build --release ) || { echo "✗ build failed"; exit 1; }
@@ -68,17 +86,21 @@ fi
 echo "✓ bridge binary ready"
 
 # 2. Install the connect-phone skill (symlink → updates follow git pull).
-mkdir -p "$SKILLS_DIR"
-ln -sfn "$ROOT/skills/connect-phone" "$SKILLS_DIR/connect-phone"
+mkdir -p "$SKILLS_DIR" || exit 1
+ln -sfn "$ROOT/skills/connect-phone" "$SKILLS_DIR/connect-phone" || exit 1
 echo "✓ skill installed → $SKILLS_DIR/connect-phone"
+
+if [ "$INSTALL_ONLY" = 1 ]; then
+  exit 0
+fi
 
 # 3. Show the pairing QR now, so the very first run is end-to-end.
 echo "→ starting bridge + showing pairing QR..."
-"$ROOT/scripts/run-bridge.sh" --open || true
+"$ROOT/scripts/run-bridge.sh" --open || exit $?
 
 cat <<'EOF'
 
 ✓ Done. On your phone:
-    open HermesApp → 連線 → 掃描 QR Code → scan the QR on screen.
+    open Muninn → 連線 → 掃描 QR Code → scan the QR on screen.
 Next time, just tell your Hermes: 「連接手機」 and it shows the QR again.
 EOF
