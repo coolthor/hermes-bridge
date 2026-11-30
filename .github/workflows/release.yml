@@ -1,13 +1,12 @@
-name: release
+name: build release assets
 
-# Push a tag like v0.1.0 → build the bridge for every platform and attach the
-# binaries to the GitHub Release, so install.sh can download instead of compile.
+# Build on demand so local assets can be uploaded by gh release create without
+# a tag-triggered job trying to publish the same release concurrently.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -17,17 +16,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-14,        asset: hermes-bridge-darwin-arm64 }
-          - { runner: macos-13,        asset: hermes-bridge-darwin-x86_64 }
-          - { runner: ubuntu-latest,   asset: hermes-bridge-linux-x86_64 }
+          - { runner: macos-15,        asset: hermes-bridge-darwin-arm64 }
+          - { runner: macos-15-intel,  asset: hermes-bridge-darwin-x86_64 }
+          - { runner: ubuntu-24.04,   asset: hermes-bridge-linux-x86_64 }
           - { runner: ubuntu-24.04-arm, asset: hermes-bridge-linux-arm64 }
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: cargo build --release --bin hermes-bridge
+        run: cargo build --locked --release --bin hermes-bridge
       - name: Stage asset
-        run: cp target/release/hermes-bridge "${{ matrix.asset }}"
-      - name: Attach to release
-        uses: softprops/action-gh-release@v2
+        run: install -m 755 target/release/hermes-bridge "${{ matrix.asset }}"
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
         with:
-          files: ${{ matrix.asset }}
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
