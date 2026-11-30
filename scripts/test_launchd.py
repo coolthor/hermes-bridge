@@ -19,6 +19,7 @@ class LaunchdTest(unittest.TestCase):
         self.bin.write_text('#!/bin/bash\n'
                             'test -z "${HERMES_SESSION_TOKEN+x}" || exit 41\n'
                             'test -z "${HERMES_DASHBOARD_SESSION_TOKEN+x}" || exit 42\n'
+                            'test "$HERMES_BRIDGE_LOG" = launchd || exit 43\n'
                             'echo "foreground:$HERMES_DASHBOARD"\nexit 23\n')
         self.bin.chmod(0o755)
         self.mocks = self.root / "mocks"
@@ -45,6 +46,30 @@ class LaunchdTest(unittest.TestCase):
         self.assertEqual(result.returncode, 23, result.stderr)
         self.assertEqual(result.stdout.strip(), "foreground:127.0.0.1:9119")
         self.assertEqual(log.read_text(), "existing log\n")
+
+    def test_legacy_cannot_terminate_a_foreground_bridge(self):
+        bridge_state = self.root / ".hermes-bridge"
+        bridge_state.mkdir()
+        (bridge_state / "bridge.lock").write_text("2468\n")
+        for name, body in {
+            "pgrep": "echo 1234",
+            "lsof": "echo 127.0.0.1:9123",
+            "curl": """case "$*" in
+  */api/status) echo '{"version":"test"}' ;;
+  *) echo 'window.__HERMES_SESSION_TOKEN__="fixture"' ;;
+esac""",
+            "ps": "echo /test/foreground/hermes-bridge",
+            "pkill": 'touch "$HOME/global-kill-called"',
+        }.items():
+            fake = self.mocks / name
+            fake.write_text("#!/bin/bash\n" + body + "\n")
+            fake.chmod(0o755)
+
+        result = subprocess.run(["/bin/bash", str(self.root / "scripts/run-bridge.sh")],
+                                env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertFalse((self.root / "global-kill-called").exists())
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("already running outside this launcher", result.stderr)
 
     def test_non_loopback_refused(self):
         result = self.run_entry("0.0.0.0:9119")
