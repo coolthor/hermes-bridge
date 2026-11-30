@@ -82,8 +82,8 @@ bridge 維持一個被 supervisor 看顧的常駐程式,提供數個 iroh ALPN:
 啟動（先確認已有 web dist）。固定 loopback port 的服務改用：
 
 ```sh
-perl -e 'alarm shift; exec @ARGV' 1200 cargo build --release --locked
-perl -e 'alarm shift; exec @ARGV' 30 python3 scripts/test_launchd.py
+cargo build --release --locked
+python3 scripts/test_launchd.py
 # 交由 launchd 執行，不再 fork 舊 supervisor：
 bash scripts/run-bridge.sh --launchd 127.0.0.1:9119
 ```
@@ -108,9 +108,9 @@ plist、命令列或 supervisor 環境。dashboard 重啟後手機須重新握�
 停止／回滾（以下只操作這兩個服務，保留配對狀態）：
 
 ```sh
-perl -e 'alarm shift; exec @ARGV' 20 launchctl bootout gui/$(id -u)/ai.muninn.bridge
-perl -e 'alarm shift; exec @ARGV' 20 launchctl bootout gui/$(id -u)/ai.muninn.dashboard
-perl -e 'alarm shift; exec @ARGV' 20 rm ~/Library/LaunchAgents/ai.muninn.bridge.plist ~/Library/LaunchAgents/ai.muninn.dashboard.plist
+launchctl bootout gui/$(id -u)/ai.muninn.bridge
+launchctl bootout gui/$(id -u)/ai.muninn.dashboard
+rm ~/Library/LaunchAgents/ai.muninn.bridge.plist ~/Library/LaunchAgents/ai.muninn.dashboard.plist
 ```
 
 - **一直卡在 `relay`(打不到 `DIRECT`)** —— 打洞需要兩端都有可路由位址,行動網路上通常指 IPv6;對稱/嚴格 NAT 或純 IPv4 路徑會退回 relay(能通,但較慢較容易掉)。這是網路特性,不是 bug。
