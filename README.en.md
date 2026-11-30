@@ -30,8 +30,8 @@
 ## Prerequisites
 
 - **Hermes v0.23.x** running on this machine with its standalone dashboard. Use Hermes Desktop or the `hermes dashboard` CLI.
-- **Muninn** on your phone — [**Download from the App Store**](https://apps.apple.com/tw/app/muninn/id6781790732).
-- **No Rust needed** — the installer downloads the prebuilt binary for your platform (and only builds from source if none is available).
+- **Muninn** on your phone — [**Download from the App Store**](https://apps.apple.com/tw/app/muninn/id6781790732). For now, Muninn is only available on the Taiwan App Store.
+- **No Rust needed on Apple Silicon Macs** — the installer downloads the prebuilt binary. On other platforms it builds from source, which needs Rust.
 
 > **Do not run `hermes gateway migrate --backends --apply`.** The migration moves port 9119 to the Webapp, which stops serving the dashboard session token the bridge needs. Muninn will fail to connect. Keep the standalone dashboard until the bridge supports the new flow.
 
