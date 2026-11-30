@@ -85,12 +85,13 @@ bash scripts/run-bridge.sh --launchd 127.0.0.1:9119
 ```
 
 `--launchd` 在 dashboard 就緒後直接 exec bridge，退出狀態交給 launchd。
-它不掃描其他程序、不 pkill、不清空既有 log、不建立背景 supervisor。
+bridge 自行把日誌寫到 `~/.hermes-bridge/launchd.log`。一般安裝使用同目錄的 `bridge.log`。
+每個檔案上限 5 MiB，保留一份 `.1`。超過上限的舊版 log 首次輪替時會裁至 5 MiB。
 兩個 user agent 的 plist 放 `~/Library/LaunchAgents/`，設
 `RunAtLoad=true`、`KeepAlive=true`、`ThrottleInterval=15`。
 dashboard 的 ProgramArguments 是上面的 Hermes launcher 與參數；bridge 的是
 `/bin/bash <repo>/scripts/run-bridge.sh --launchd 127.0.0.1:9119`。
-設定絕對 WorkingDirectory、HOME、HERMES_HOME、PATH 及獨立 stdout/stderr log。
+設定絕對 WorkingDirectory、HOME、HERMES_HOME、PATH。可另設 stdout/stderr 檔接收程序啟動或崩潰訊息。
 先以 `launchctl bootstrap gui/$(id -u) <plist>` 載入 dashboard，再載入 bridge。
 user agent 在使用者登入後自動起；不保證尚未登入時提供服務。
 

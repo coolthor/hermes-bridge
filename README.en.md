@@ -71,6 +71,8 @@ All traffic is authenticated and encrypted by iroh's ed25519 node identities. Th
 ## Troubleshooting
 
 For an always-on macOS setup using the standalone Hermes dashboard, see the [launchd setup](./README.md#hermes-v023macos-launchd-常駐).
+The launchd launcher writes to `~/.hermes-bridge/launchd.log`. The default launcher uses `~/.hermes-bridge/bridge.log`.
+Each log is limited to 5 MiB with one `.1` backup. An oversized log from an older launcher is capped at its first rotation.
 
 - **Stuck on `relay` (never `DIRECT`)** — hole-punching needs a routable address on both ends. On cellular this usually means IPv6; a strict/symmetric NAT or IPv4-only path falls back to relay (works, but slower and flakier). This is a network property, not a bug.
 - **Bridge "went down" after restarting the dashboard** — the supervisor (`scripts/run-bridge.sh`) keeps the bridge alive; if it was killed, relaunch it:

@@ -13,6 +13,8 @@
 //!
 //! TODO(D3): hand the dashboard session token to a freshly paired device.
 
+mod bounded_log;
+
 use std::collections::HashSet;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -123,13 +125,6 @@ const PAIRING_WINDOW: Duration = Duration::from_secs(300);
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "hermes_bridge=info,iroh=warn".into()),
-        )
-        .init();
-
     // Singleton guard — acquire BEFORE binding the iroh endpoint so a second
     // bridge never registers the same NodeId on the relay. The flock is held for
     // the whole run and auto-released by the kernel on exit/crash.
@@ -146,6 +141,16 @@ async fn main() -> Result<()> {
             return Ok(());
         }
     };
+
+    bounded_log::configure(&bridge_dir).anyerr()?;
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "hermes_bridge=info,iroh=warn".into()),
+        )
+        .with_ansi(!bounded_log::is_enabled())
+        .with_writer(|| bounded_log::Writer)
+        .init();
 
     let target = std::env::var("HERMES_DASHBOARD").unwrap_or_else(|_| DEFAULT_TARGET.to_string());
     let state = Arc::new(BridgeState::load(target.clone()));
@@ -184,22 +189,24 @@ async fn main() -> Result<()> {
     restrict_file(&txt_path);
 
     let paired_count = state.allowed.lock().unwrap().len();
-    println!("\n================ HERMES BRIDGE READY ================");
-    println!("EndpointId    : {}", endpoint.id());
-    println!("Exposing      : {target}  (over iroh)");
-    println!("Paired devices: {paired_count}");
-    println!("QR PNG        : {}", png_path.display());
+    bounded_log::line(format_args!("EndpointId    : {}", endpoint.id()));
+    bounded_log::line(format_args!("Exposing      : {target}  (over iroh)"));
+    bounded_log::line(format_args!("Paired devices: {paired_count}"));
+    bounded_log::line(format_args!("QR PNG        : {}", png_path.display()));
     // The pairing code + payload + scannable terminal QR are SECRETS — print them
     // only to an interactive terminal, never when stdout is redirected to a log
     // file (where another local user could read them during the pairing window).
-    if std::io::stdout().is_terminal() {
+    if !bounded_log::is_enabled() && std::io::stdout().is_terminal() {
         println!("Pairing code  : {code}   (valid {}s, single use)", PAIRING_WINDOW.as_secs());
         println!("QR payload    : {qr_payload}");
         println!("\n{term}");
     } else {
-        println!("Pairing window: open {}s (scan the QR PNG above)", PAIRING_WINDOW.as_secs());
+        bounded_log::line(format_args!(
+            "Pairing window: open {}s (scan the QR PNG above)",
+            PAIRING_WINDOW.as_secs()
+        ));
     }
-    println!("=====================================================\n");
+    bounded_log::line(format_args!("=====================================================\n"));
 
     let router = Router::builder(endpoint)
         .accept(ALPN, Proxy { state: state.clone() })
@@ -207,7 +214,11 @@ async fn main() -> Result<()> {
         .accept(DOWNLOAD_ALPN, Download { state })
         .spawn();
 
-    println!("bridging... (Ctrl-C to quit)\n");
+    bounded_log::line(format_args!(
+        "================ HERMES BRIDGE READY ================ pid={}",
+        std::process::id()
+    ));
+    bounded_log::line(format_args!("bridging... (Ctrl-C to quit)\n"));
     tokio::signal::ctrl_c().await.anyerr()?;
 
     router.shutdown().await.anyerr()?;
@@ -509,25 +520,25 @@ impl ProtocolHandler for Proxy {
                         let token = fetch_session_token(&self.state.target).await.unwrap_or_default();
                         let _ = send.write_all(format!("OK {token}\n").as_bytes()).await;
                         let _ = send.finish();
-                        println!(">> authorized {id}");
+                        bounded_log::line(format_args!(">> authorized {id}"));
                         true
                     }
                     Decision::Pending(fp) => {
                         let _ = send.write_all(format!("PENDING {fp}\n").as_bytes()).await;
                         let _ = send.finish();
-                        println!(">> PENDING {id} — confirm code {fp}");
+                        bounded_log::line(format_args!(">> PENDING {id} — confirm code {fp}"));
                         false
                     }
                     Decision::Unpaired => {
                         let _ = send.write_all(b"OK unpaired\n").await;
                         let _ = send.finish();
-                        println!(">> UNPAIRED {id}");
+                        bounded_log::line(format_args!(">> UNPAIRED {id}"));
                         false
                     }
                     Decision::Reject => {
                         let _ = send.write_all(b"ERR unauthorized\n").await;
                         let _ = send.finish();
-                        println!(">> REJECTED {id}");
+                        bounded_log::line(format_args!(">> REJECTED {id}"));
                         false
                     }
                 }
@@ -554,7 +565,7 @@ impl ProtocolHandler for Proxy {
                 Err(_) => break,
             }
         }
-        println!(">> connection closed: {id}");
+        bounded_log::line(format_args!(">> connection closed: {id}"));
         Ok(())
     }
 }
@@ -639,7 +650,7 @@ impl ProtocolHandler for Upload {
                     };
                     let reply = match parse_and_save_upload(&data) {
                         Some(path) => {
-                            println!(">> uploaded image -> {path}");
+                            bounded_log::line(format_args!(">> uploaded image -> {path}"));
                             format!("OK {path}\n")
                         }
                         None => "ERR upload failed\n".to_string(),
@@ -688,7 +699,7 @@ impl ProtocolHandler for Download {
                     };
                     match read_outbox_file(&req) {
                         Some(bytes) => {
-                            println!(">> served media ({} bytes)", bytes.len());
+                            bounded_log::line(format_args!(">> served media ({} bytes)", bytes.len()));
                             let header = format!("OK {}\n", bytes.len());
                             let _ = send.write_all(header.as_bytes()).await;
                             let _ = send.write_all(&bytes).await;
@@ -777,7 +788,7 @@ async fn proxy_one(mut send: SendStream, mut recv: RecvStream, target: String) {
     let tcp = match tokio::net::TcpStream::connect(&target).await {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("bridge: TCP connect {target} failed: {e}");
+            bounded_log::line(format_args!("bridge: TCP connect {target} failed: {e}"));
             let _ = send.finish();
             return;
         }
