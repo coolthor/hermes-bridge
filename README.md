@@ -29,9 +29,11 @@
 
 ## 需求
 
-- 本機跑著 **Hermes** —— Hermes Desktop,或無頭的 `hermes dashboard` CLI 都行。
-- 手機裝 **Muninn** —— [**TestFlight 公開測試連結**](https://testflight.apple.com/join/8mcRtXsm)(點開直接安裝,免申請)。
+- 本機跑著 **Hermes v0.23.x** 與獨立 dashboard。可用 Hermes Desktop 或 `hermes dashboard` CLI。
+- 手機裝 **Muninn** —— [**在 App Store 下載**](https://apps.apple.com/tw/app/muninn/id6781790732)。
 - **不需要先裝 Rust** —— installer 會自動下載你平台對應的編好 binary(沒有的話才退而本機編)。
+
+> **請勿執行 `hermes gateway migrate --backends --apply`。** 遷移會讓 Webapp 接管 9119 並停止提供 bridge 需要的 dashboard session token，造成 Muninn 無法連線。在 bridge 支援新流程前，請保留獨立 dashboard。
 
 ## 安裝 —— 一句話丟給你的 Hermes
 

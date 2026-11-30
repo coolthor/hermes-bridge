@@ -29,9 +29,11 @@
 
 ## Prerequisites
 
-- **Hermes** running on this machine — Hermes Desktop, or the headless `hermes dashboard` CLI.
-- **Muninn** on your phone — [**TestFlight public beta link**](https://testflight.apple.com/join/8mcRtXsm) (tap to install, no sign-up).
+- **Hermes v0.23.x** running on this machine with its standalone dashboard. Use Hermes Desktop or the `hermes dashboard` CLI.
+- **Muninn** on your phone — [**Download from the App Store**](https://apps.apple.com/tw/app/muninn/id6781790732).
 - **No Rust needed** — the installer downloads the prebuilt binary for your platform (and only builds from source if none is available).
+
+> **Do not run `hermes gateway migrate --backends --apply`.** The migration moves port 9119 to the Webapp, which stops serving the dashboard session token the bridge needs. Muninn will fail to connect. Keep the standalone dashboard until the bridge supports the new flow.
 
 ## Install — one line to your Hermes
 
@@ -67,6 +69,8 @@ The bridge keeps a supervised process running and serves several iroh ALPNs:
 All traffic is authenticated and encrypted by iroh's ed25519 node identities. The bridge only ever proxies to `127.0.0.1` (your dashboard) and only for allow-listed NodeIds.
 
 ## Troubleshooting
+
+For an always-on macOS setup using the standalone Hermes dashboard, see the [launchd setup](./README.md#hermes-v023macos-launchd-常駐).
 
 - **Stuck on `relay` (never `DIRECT`)** — hole-punching needs a routable address on both ends. On cellular this usually means IPv6; a strict/symmetric NAT or IPv4-only path falls back to relay (works, but slower and flakier). This is a network property, not a bug.
 - **Bridge "went down" after restarting the dashboard** — the supervisor (`scripts/run-bridge.sh`) keeps the bridge alive; if it was killed, relaunch it:

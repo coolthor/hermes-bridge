@@ -103,4 +103,4 @@ for a new device.
 - If the script says the dashboard isn't running, the user must open Hermes
   Desktop first, or run `hermes dashboard`.
 - The bridge keeps running in the background — no need to keep this turn open.
-- Don't have Muninn yet? TestFlight public link: https://testflight.apple.com/join/8mcRtXsm
+- Download Muninn from the App Store: https://apps.apple.com/tw/app/muninn/id6781790732
